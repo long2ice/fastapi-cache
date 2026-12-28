@@ -88,11 +88,11 @@ async def index():
 
 ### Initialization
 
-First you must call `FastAPICache.init` during startup FastAPI startup; this is where you set global configuration.
+First you must call `FastAPICache.init` during FastAPI startup; this is where you set global configuration.
 
 ### Use the `@cache` decorator
 
-If you want cache a FastAPI response transparently, you can use the `@cache`
+If you want to cache a FastAPI response transparently, you can use the `@cache`
 decorator between the router decorator and the view function.
 
 Parameter | type | default | description
@@ -111,7 +111,7 @@ You can also use the `@cache` decorator on regular functions to cache their resu
 The `cache` decorator injects dependencies for the `Request` and `Response`
 objects, so that it can add cache control headers to the outgoing response, and
 return a 304 Not Modified response when the incoming request has a matching
-`If-Non-Match` header. This only happens if the decorated endpoint doesn't already
+`If-None-Match` header. This only happens if the decorated endpoint doesn't already
 list these dependencies already.
 
 The keyword arguments for these extra dependencies are named
@@ -144,7 +144,7 @@ For broader type support, use the `fastapi_cache.coder.PickleCoder` or implement
 
 ### Custom coder
 
-By default use `JsonCoder`, you can write custom coder to encode and decode cache result, just need
+By default, `JsonCoder` is used. You can write a custom coder to encode and decode cache results, just need
 inherit `fastapi_cache.coder.Coder`.
 
 ```python
