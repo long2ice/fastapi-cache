@@ -47,6 +47,15 @@ class InMemoryBackend(Backend):
         async with self._lock:
             self._store[key] = Value(value, self._now + (expire or 0))
 
+    async def clear_expired(self) -> int:
+        """Remove expired entries and return the number removed."""
+        async with self._lock:
+            now = self._now
+            expired = [key for key, value in self._store.items() if value.ttl_ts < now]
+            for key in expired:
+                del self._store[key]
+            return len(expired)
+
     async def clear(self, namespace: Optional[str] = None, key: Optional[str] = None) -> int:
         count = 0
         if namespace:
