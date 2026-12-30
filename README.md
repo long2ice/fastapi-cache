@@ -211,9 +211,11 @@ async def index():
 
 ### InMemoryBackend
 
-The `InMemoryBackend` stores cache data in memory and only deletes when an
-expired key is accessed. This means that if you don't access a function after
-data has been cached, the data will not be removed automatically.
+By default, `InMemoryBackend` removes an expired key the next time it is read.
+For keys that may never be read again, call `await backend.clear_expired()`
+on the `InMemoryBackend` instance. This scans the entire store across all
+namespaces and returns the number of expired entries removed. For large
+caches, run it periodically outside the request path.
 
 ### RedisBackend
 
