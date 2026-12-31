@@ -125,10 +125,6 @@ def cache(
 
         @wraps(func)
         async def inner(*args: P.args, **kwargs: P.kwargs) -> Union[R, Response]:
-            nonlocal coder
-            nonlocal expire
-            nonlocal key_builder
-
             async def ensure_async_func(*args: P.args, **kwargs: P.kwargs) -> R:
                 """Run cached sync functions in thread pool just like FastAPI."""
                 # if the wrapped function does NOT have request or response in
@@ -156,13 +152,14 @@ def cache(
                 return await ensure_async_func(*args, **kwargs)
 
             prefix = FastAPICache.get_prefix()
-            coder = coder or FastAPICache.get_coder()
-            expire = expire or FastAPICache.get_expire()
-            key_builder = key_builder or FastAPICache.get_key_builder()
+            # A decorated function may outlive a reset and a new backend.
+            cache_coder = coder or FastAPICache.get_coder()
+            cache_expire = expire or FastAPICache.get_expire()
+            build_key = key_builder or FastAPICache.get_key_builder()
             backend = FastAPICache.get_backend()
             cache_status_header = FastAPICache.get_cache_status_header()
 
-            cache_key = key_builder(
+            cache_key = build_key(
                 func,
                 f"{prefix}:{namespace}",
                 request=request,
@@ -185,10 +182,10 @@ def cache(
 
             if cached is None  or (request is not None and request.headers.get("Cache-Control") == "no-cache") :  # cache miss
                 result = await ensure_async_func(*args, **kwargs)
-                to_cache = coder.encode(result)
+                to_cache = cache_coder.encode(result)
 
                 try:
-                    await backend.set(cache_key, to_cache, expire)
+                    await backend.set(cache_key, to_cache, cache_expire)
                 except Exception:
                     logger.warning(
                         f"Error setting cache key '{cache_key}' in backend:",
@@ -198,7 +195,7 @@ def cache(
                 if response:
                     response.headers.update(
                         {
-                            "Cache-Control": f"max-age={expire}",
+                            "Cache-Control": f"max-age={cache_expire}",
                             "ETag": f"W/{hash(to_cache)}",
                             cache_status_header: "MISS",
                         }
@@ -220,7 +217,7 @@ def cache(
                         response.status_code = HTTP_304_NOT_MODIFIED
                         return response
 
-                result = cast(R, coder.decode_as_type(cached, type_=return_type))
+                result = cast(R, cache_coder.decode_as_type(cached, type_=return_type))
 
             return result
 
