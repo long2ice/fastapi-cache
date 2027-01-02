@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import sys
 from functools import wraps
@@ -64,6 +65,11 @@ def _locate_param(
         to_inject.append(dep)
         param = dep
     return param
+
+
+def _compute_etag(data: bytes) -> str:
+    """Compute a deterministic weak ETag for cached bytes across processes."""
+    return f"W/{hashlib.sha256(data).hexdigest()}"
 
 
 def _uncacheable(request: Optional[Request]) -> bool:
@@ -199,14 +205,14 @@ def cache(
                     response.headers.update(
                         {
                             "Cache-Control": f"max-age={expire}",
-                            "ETag": f"W/{hash(to_cache)}",
+                            "ETag": _compute_etag(to_cache),
                             cache_status_header: "MISS",
                         }
                     )
 
             else:  # cache hit
                 if response:
-                    etag = f"W/{hash(cached)}"
+                    etag = _compute_etag(cached)
                     response.headers.update(
                         {
                             "Cache-Control": f"max-age={ttl}",

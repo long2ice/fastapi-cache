@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 import time
 from typing import Any, Generator
 
@@ -135,3 +138,32 @@ def test_cache_control() -> None:
 
         response = client.get("/cached_put")
         assert response.json() == {"value": 2}
+
+
+def test_stable_etag_across_hash_seeds() -> None:
+    """ETag must remain identical across processes with different PYTHONHASHSEED."""
+    code = (
+        "from fastapi_cache.decorator import _compute_etag; "
+        "print(_compute_etag(b'{\"ok\": true}'))"
+    )
+    env1 = {**os.environ, "PYTHONHASHSEED": "1"}
+    env2 = {**os.environ, "PYTHONHASHSEED": "2"}
+    etag1 = subprocess.check_output(  # noqa: S603
+        [sys.executable, "-c", code], env=env1, text=True
+    ).strip()
+    etag2 = subprocess.check_output(  # noqa: S603
+        [sys.executable, "-c", code], env=env2, text=True
+    ).strip()
+    assert etag1 == etag2
+    assert etag1.startswith("W/")
+
+
+def test_etag_not_modified() -> None:
+    """Cached HIT with matching If-None-Match header returns 304."""
+    with TestClient(app) as client:
+        r1 = client.get("/date")
+        assert r1.status_code == 200
+        etag = r1.headers.get("etag")
+        assert etag is not None
+        r2 = client.get("/date", headers={"If-None-Match": etag})
+        assert r2.status_code == 304
