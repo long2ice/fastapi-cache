@@ -11,6 +11,7 @@ from typing import (
     TypeVar,
     Union,
     cast,
+    overload,
 )
 
 if sys.version_info >= (3, 10):
@@ -26,6 +27,7 @@ from fastapi.dependencies.utils import (
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.status import HTTP_304_NOT_MODIFIED
+from typing_extensions import Protocol
 
 from fastapi_cache import FastAPICache
 from fastapi_cache.coder import Coder
@@ -84,13 +86,27 @@ def _uncacheable(request: Optional[Request]) -> bool:
     return request.headers.get("Cache-Control") == "no-store"
 
 
+class _CacheDecorator(Protocol):
+    @overload
+    def __call__(
+        self, func: Callable[P, Awaitable[R]]
+    ) -> Callable[P, Awaitable[Union[R, Response]]]:
+        ...
+
+    @overload
+    def __call__(
+        self, func: Callable[P, R]
+    ) -> Callable[P, Awaitable[Union[R, Response]]]:
+        ...
+
+
 def cache(
     expire: Optional[int] = None,
     coder: Optional[Type[Coder]] = None,
     key_builder: Optional[KeyBuilder] = None,
     namespace: str = "",
     injected_dependency_namespace: str = "__fastapi_cache",
-) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[Union[R, Response]]]]:
+) -> _CacheDecorator:
     """
     cache all function
     :param injected_dependency_namespace:
@@ -113,8 +129,20 @@ def cache(
         kind=Parameter.KEYWORD_ONLY,
     )
 
+    @overload
     def wrapper(
         func: Callable[P, Awaitable[R]]
+    ) -> Callable[P, Awaitable[Union[R, Response]]]:
+        ...
+
+    @overload
+    def wrapper(
+        func: Callable[P, R]
+    ) -> Callable[P, Awaitable[Union[R, Response]]]:
+        ...
+
+    def wrapper(
+        func: Callable[P, Union[Awaitable[R], R]]
     ) -> Callable[P, Awaitable[Union[R, Response]]]:
         # get_typed_signature ensures that any forward references are resolved first
         wrapped_signature = get_typed_signature(func)
@@ -142,11 +170,11 @@ def cache(
                     # unintuitively, we have to await once here, so that caller
                     # does not have to await twice. See
                     # https://stackoverflow.com/a/59268198/532513
-                    return await func(*args, **kwargs)
+                    return await cast(Callable[P, Awaitable[R]], func)(*args, **kwargs)
                 else:
                     # sync, wrap in thread and return async
                     # see above why we have to await even although caller also awaits.
-                    return await run_in_threadpool(func, *args, **kwargs)  # type: ignore[arg-type]
+                    return await run_in_threadpool(cast(Callable[P, R], func), *args, **kwargs)
 
             copy_kwargs = kwargs.copy()
             request: Optional[Request] = copy_kwargs.pop(request_param.name, None)  # type: ignore[assignment]
